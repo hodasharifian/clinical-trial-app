@@ -1,0 +1,14 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+/renv/
+renv.lock
+*_files/
+*_cache/
+/docs/
+/man/
+/NAMESPACE
+/Rplots.pdf
+.DS_Store
+Thumbs.db
