@@ -1,4 +1,4 @@
-# Clinical Trial Sample Size Estimator (CTSVA)
+# Clinical Trial Sample Size Estimator   
 
 This repository contains a single-file R Shiny application designed to estimate the required sample size for clinical trials across three common statistical endpoint types: Continuous, Binary (Proportions), and Time-to-Event (Survival).
 
