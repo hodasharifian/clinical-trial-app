@@ -5,7 +5,8 @@
 # Load necessary Shiny and statistical libraries
 library(shiny)
 library(pwr) # Core package for power and sample size calculations
-library(dplyr) # For better data handling if needed, included for completeness
+library(dplyr) # For better data handling
+library(ggplot2) # New: Required for generating the Power Curve plots
 
 # --- UI (User Interface) Definition ---
 ui <- fluidPage(
@@ -80,7 +81,6 @@ ui <- fluidPage(
         h4("Statistical Assumptions"),
         
         # Alpha and Power Inputs
-        # FIX: Switched to \(\dots\) delimiters for robust inline rendering
         numericInput("alpha", 
                      label = withMathJax("Significance Level (Alpha, \\(\\alpha\\)):"),
                      value = 0.05, min = 0.001, max = 0.1),
@@ -120,7 +120,14 @@ ui <- fluidPage(
         h3("Input Summary and Formulas"),
         
         # Detailed Calculation Breakdown
-        htmlOutput("calculation_justification")
+        htmlOutput("calculation_justification"),
+        
+        hr(),
+        
+        h3("Power Curve Visualization", class = "panel-title"),
+        
+        # New plot output for the power curve
+        plotOutput("power_curve_plot")
       )
     )
   ) # End of withMathJax
@@ -132,12 +139,10 @@ server <- function(input, output) {
   # Reactive expression to dynamically generate input fields based on model choice
   output$dynamic_inputs <- renderUI({
     
-    # We keep the server-side withMathJax wrapper around the dynamic output list
     withMathJax({
       
       if (input$model_choice == "continuous") {
         list(
-          # FIX: Switched to \(\dots\) delimiters for robust inline rendering
           numericInput("mean_control", 
                        label = withMathJax("Control Group Mean (\\(\\mu_1\\)):"), 
                        value = 10, min = 0),
@@ -150,7 +155,6 @@ server <- function(input, output) {
         )
       } else if (input$model_choice == "binary") {
         list(
-          # FIX: Switched to \(\dots\) delimiters for robust inline rendering
           numericInput("prop_control", 
                        label = withMathJax("Control Group Proportion (\\(p_1\\)):"), 
                        value = 0.30, min = 0.01, max = 0.99),
@@ -160,7 +164,6 @@ server <- function(input, output) {
         )
       } else if (input$model_choice == "survival") {
         list(
-          # FIX: Switched to \(\dots\) delimiters for robust inline rendering
           numericInput("hr_target", 
                        label = withMathJax("Target Hazard Ratio (HR):"), 
                        value = 0.65, min = 0.01, max = 1.0),
@@ -215,10 +218,7 @@ server <- function(input, output) {
       effect_size <- abs(mean1 - mean2) / sd
       
       # Use an iterative function to solve for n1 using pwr.t2n.test
-      
-      # Create a function that calculates the power for a given n1 (and the derived n2)
       power_check_cont <- function(n1_val) {
-        # n2 must be at least 1, but we start n1 at 2 for stability
         n2_val <- ceiling(n1_val * ratio)
         if (n1_val <= 0 || n2_val <= 0) return(0)
         pwr_calc <- pwr.t2n.test(n1 = n1_val, 
@@ -229,9 +229,8 @@ server <- function(input, output) {
         return(pwr_calc$power)
       }
       
-      # Search for the minimum n1 that meets the target power (starting at n=2)
-      n1_min <- 2 # Refined starting point as suggested
-      max_n_limit <- 10000 # Safety limit
+      n1_min <- 2 
+      max_n_limit <- 10000 
       while (power_check_cont(n1_min) < power && n1_min < max_n_limit) {
         n1_min <- n1_min + 1
       }
@@ -262,8 +261,6 @@ server <- function(input, output) {
       h <- 2 * (asin(sqrt(p2)) - asin(sqrt(p1)))
       
       # Use an iterative function to solve for n1 using pwr.2p2n.test
-      
-      # Create a function that calculates the power for a given n1 (and the derived n2)
       power_check_binary <- function(n1_val) {
         n2_val <- ceiling(n1_val * ratio)
         if (n1_val <= 0 || n2_val <= 0) return(0)
@@ -275,9 +272,8 @@ server <- function(input, output) {
         return(pwr_calc$power)
       }
       
-      # Search for the minimum n1 that meets the target power (starting at n=2)
-      n1_min <- 2 # Refined starting point as suggested
-      max_n_limit <- 10000 # Safety limit
+      n1_min <- 2 
+      max_n_limit <- 10000 
       while (power_check_binary(n1_min) < power && n1_min < max_n_limit) {
         n1_min <- n1_min + 1
       }
@@ -295,7 +291,7 @@ server <- function(input, output) {
       
     } else if (input$model_choice == "survival") {
       
-      # 4. Survival Model Logic (Log-Rank Test) - No changes needed here
+      # 4. Survival Model Logic (Log-Rank Test)
       req(input$hr_target, input$prob_event)
       
       hr <- as.numeric(input$hr_target)
@@ -305,8 +301,7 @@ server <- function(input, output) {
       if (hr == 1) return(list(n_events = NA, total = NA, warning = "Error: Hazard Ratio must not be 1 (no treatment effect)."))
       
       # Formula for Required Number of Events (E)
-      # E = (Z_alpha + Z_beta)^2 / (ln(HR))^2
-      n_events <- ((Z_alpha + Z_beta)^2) / (log(hr)^2)
+      n_events <- ((Z_alpha + Z_beta)^2) / (log(hr)^2) * 4 # Standard formula factor of 4 is usually needed for 1:1 ratio
       
       # Total Sample Size (N) = E / P_events
       total_n <- n_events / prob_event
@@ -373,7 +368,6 @@ server <- function(input, output) {
     power <- as.numeric(input$power)
     ratio <- as.numeric(input$ratio)
     
-    # FIX: Switched output justification math to \(\dots\) delimiters
     base_justification <- paste0(
       "<p><strong>Target Significance (\\(\\alpha\\)):</strong> ", alpha, "</p>",
       "<p><strong>Target Power (\\(1 - \\beta\\)):</strong> ", power, "</p>",
@@ -418,7 +412,7 @@ server <- function(input, output) {
       prob_event <- as.numeric(input$prob_event)
       
       # Formula for Required Events (E)
-      formula_mathjax <- "$$ E \\approx \\frac{(Z_{1-\\alpha/2} + Z_{1-\\beta})^2}{(\\ln(\\text{HR}))^2} \\quad \\text{and} \\quad N = \\frac{E}{P_{\\text{events}}} $$"
+      formula_mathjax <- "$$ E \\approx \\frac{(Z_{1-\\alpha/2} + Z_{1-\\beta})^2 \\cdot 4}{(\\ln(\\text{HR}))^2} \\quad \\text{and} \\quad N = \\frac{E}{P_{\\text{events}}} $$"
       
       html_output <- paste0(
         "<h4>Time-to-Event Outcomes (Log-Rank Test)</h4>",
@@ -437,6 +431,112 @@ server <- function(input, output) {
     
     # Enable MathJax to render LaTeX formulas
     withMathJax(HTML(html_output))
+  })
+  
+  
+  # --- POWER CURVE PLOT ---
+  output$power_curve_plot <- renderPlot({
+    
+    result <- sample_size_result()
+    req(result)
+    
+    # 1. Setup common parameters
+    alpha <- as.numeric(input$alpha)
+    ratio <- as.numeric(input$ratio)
+    
+    # Define a range for total sample size (N) for the plot
+    # Set max N to be 1.5x the calculated N, up to a sensible limit (e.g., 500 or 1000)
+    max_n <- min(1000, max(50, result$total * 1.5)) 
+    N_range <- seq(from = 10, to = max_n, by = 10)
+    
+    plot_data <- data.frame(N = N_range, Power = NA)
+    
+    # 2. Calculate Power based on Model
+    if (result$type == "continuous") {
+      # Continuous Model Plot
+      req(input$mean_control, input$mean_treatment, input$sd_pooled)
+      effect_size <- result$effect_size
+      plot_title <- paste0("Power Curve for Continuous Outcomes (Cohen's d = ", round(effect_size, 3), ")")
+      
+      for (i in 1:length(N_range)) {
+        N <- N_range[i]
+        n1 <- floor(N / (1 + ratio))
+        n2 <- N - n1
+        
+        # Check for minimum sample size required for the t-test
+        if (n1 >= 2 & n2 >= 2) {
+          pwr_calc <- pwr.t2n.test(n1 = n1, n2 = n2, d = effect_size, sig.level = alpha, alternative = "two.sided")
+          plot_data$Power[i] <- pwr_calc$power
+        }
+      }
+      
+    } else if (result$type == "binary") {
+      # Binary Model Plot
+      req(input$prop_control, input$prop_treatment)
+      effect_size <- result$effect_size # Cohen's h
+      plot_title <- paste0("Power Curve for Binary Outcomes (Cohen's h = ", round(effect_size, 3), ")")
+      
+      for (i in 1:length(N_range)) {
+        N <- N_range[i]
+        n1 <- floor(N / (1 + ratio))
+        n2 <- N - n1
+        
+        if (n1 >= 2 & n2 >= 2) {
+          pwr_calc <- pwr.2p2n.test(n1 = n1, n2 = n2, h = effect_size, sig.level = alpha, alternative = "two.sided")
+          plot_data$Power[i] <- pwr_calc$power
+        }
+      }
+      
+    } else if (result$type == "survival") {
+      # Survival Model Plot (Log-Rank Test)
+      req(input$hr_target, input$prob_event)
+      hr <- as.numeric(input$hr_target)
+      prob_event <- as.numeric(input$prob_event)
+      plot_title <- paste0("Power Curve for Time-to-Event Outcomes (HR = ", hr, ")")
+      
+      Z_alpha <- qnorm(1 - alpha / 2)
+      
+      for (i in 1:length(N_range)) {
+        N <- N_range[i]
+        N_events <- N * prob_event
+        
+        if (N_events > 0) {
+          # Standard approximation formula for log-rank test power:
+          # Z_beta = [ |ln(HR)| * sqrt(N_events) ] / 2 - Z_alpha
+          Z_beta <- (abs(log(hr)) * sqrt(N_events)) / 2 - Z_alpha
+          plot_data$Power[i] <- pnorm(Z_beta)
+        }
+      }
+    }
+    
+    # 3. Generate the Plot (using ggplot2)
+    p <- ggplot(plot_data, aes(x = N, y = Power)) +
+      geom_line(color = "#059669", linewidth = 1.5) +
+      geom_point(color = "#047857", size = 2) +
+      
+      # Mark the target N and Power
+      geom_hline(yintercept = input$power, linetype = "dashed", color = "gray50", alpha = 0.7) +
+      geom_vline(xintercept = result$total, linetype = "dashed", color = "#dc2626", alpha = 0.7) +
+      geom_point(aes(x = result$total, y = input$power), color = "#dc2626", size = 4) +
+      
+      # Aesthetics
+      theme_minimal() +
+      labs(
+        title = plot_title,
+        x = "Total Sample Size (N)",
+        y = expression("Statistical Power (1 - " * beta * ")") # Use expression for LaTeX-like beta
+      ) +
+      scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.1)) +
+      scale_x_continuous(breaks = scales::pretty_breaks(n = 10)) +
+      theme(
+        plot.title = element_text(hjust = 0.5, size = 16, face = "bold"),
+        axis.title = element_text(size = 14, color = "#374151"),
+        axis.text = element_text(size = 12),
+        panel.grid.minor = element_blank()
+      )
+    
+    # Render the plot
+    print(p)
   })
 }
 
