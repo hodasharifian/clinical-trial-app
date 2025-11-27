@@ -12,3 +12,7 @@ renv.lock
 /Rplots.pdf
 .DS_Store
 Thumbs.db
+rsconnect/
+data/
+inst/
+packrat/
